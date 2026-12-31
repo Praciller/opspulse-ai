@@ -17,6 +17,20 @@ describe('API client', () => {
     await apiFetch<{ ok: boolean }>('/api/test')
     expect(fetchMock).toHaveBeenCalledTimes(3); expect(authToken.get()).toBe('new'); expect(sessionStorage.getItem('opspulse.refreshToken')).toBe('rotated')
   })
+  // The API runs without CSRF protection because the browser attaches no credential by itself.
+  it('sends tokens only in the header or body, never as a browser-attached credential', async () => {
+    sessionStorage.setItem('opspulse.refreshToken', 'refresh-token')
+    authToken.set('expired-access')
+    const cookiesBefore = document.cookie
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('', { status: 401 })).mockResolvedValueOnce(new Response('{"accessToken":"new","refreshToken":"rotated","user":{"id":"1"}}', { status: 200 })).mockResolvedValueOnce(new Response('{"ok":true}', { status: 200 }))
+    await apiFetch('/api/orders', { method: 'POST', body: '{}' })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    for (const [, init] of fetchMock.mock.calls) expect(init?.credentials).not.toBe('include')
+    const [refreshUrl, refreshInit] = fetchMock.mock.calls[1]
+    expect(String(refreshUrl)).toMatch(/\/api\/auth\/refresh$/)
+    expect(JSON.parse(String(refreshInit?.body))).toEqual({ refreshToken: 'refresh-token' })
+    expect(document.cookie).toBe(cookiesBefore)
+  })
   it('surfaces the stable error envelope', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"code":"FORBIDDEN","message":"No access","requestId":"r-1"}', { status: 403 }))
     await expect(apiFetch('/api/test')).rejects.toMatchObject({ status: 403, requestId: 'r-1', payload: { code: 'FORBIDDEN' } })
