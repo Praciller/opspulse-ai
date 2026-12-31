@@ -17,6 +17,8 @@ opspulse:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
   security:
+    # Set by Render's Cloudflare edge, which replaces or rejects a client's own value.
+    client-ip-header: ${CLIENT_IP_HEADER:CF-Connecting-IP}
     jwt:
       secret: ${JWT_SECRET}
       access-token-ttl-seconds: ${JWT_ACCESS_TOKEN_TTL_SECONDS:900}

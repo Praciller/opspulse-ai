@@ -551,7 +551,7 @@ and purchase-order rows use `poNumber,supplierId,expectedDeliveryDate,productId,
 
 - Header: `Idempotency-Key: <uuid|opaque-string>` (max 128 chars).
 - Required only on `POST /api/imports` for MVP.
-- The server stores the key in `import_jobs.idempotency_key` and replays the existing job response on retry with the same type and file; anything else under that key is a `409`.
+- The server stores the key in `import_jobs.idempotency_key` and replays the existing job response on retry with the same type and file; anything else under that key is a `409`. Concurrent requests with the same key follow the same rules: one creates the job and the others replay it.
 - Duplicate file content is rejected by `(organizationId, importType, fileHash)`, independently of request replay.
 - Import idempotency records follow the import-job retention policy.
 
@@ -559,6 +559,7 @@ and purchase-order rows use `poNumber,supplierId,expectedDeliveryDate,productId,
 
 - `POST /api/auth/login` is limited by failed attempts per window: account + IP, account, and IP. The defaults are 5, 20 and 30 per 15 minutes. Blocked attempts return `429` with `RATE_LIMITED` and `Retry-After`, with the same body whether or not the account exists, and are counted by the `opspulse.login.rate_limited` metric instead of an audit row.
 - A login block always ends with its window. Addresses that already signed in to an account skip its account-wide limit, so an attacker cannot use it to keep the owner out.
+- The client IP comes from `CF-Connecting-IP` in production (`CLIENT_IP_HEADER`), never from `X-Forwarded-For`. If the header is missing, the connection address is used, so those clients share a limit.
 - Counters are kept in the memory of the single backend instance and reset on restart. Other endpoints have no server-side rate limit.
 - Client-side timeout guidance: 30s for AI brief endpoint; 10s default for others.
 - Server-side AI timeout: 15s + 1 retry (per [ADR-003](ADR/ADR-003-use-byok-ai-provider.md), [ADR-007](ADR/ADR-007-ai-framework-selection-spring-ai-vs-langchain4j.md)).
