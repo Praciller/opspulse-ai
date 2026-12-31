@@ -1,5 +1,6 @@
 package com.opspulse.identity.infrastructure.security;
 
+import com.opspulse.identity.application.LoginRateLimitProperties;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -15,7 +16,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(IdentitySecurityProperties.class)
+@EnableConfigurationProperties({IdentitySecurityProperties.class, LoginRateLimitProperties.class})
 public class JwtConfiguration {
 
     @Bean

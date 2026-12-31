@@ -53,6 +53,10 @@ public class AuthController {
         @ApiResponse(
                 responseCode = "401",
                 description = "Invalid credentials",
+                content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+        @ApiResponse(
+                responseCode = "429",
+                description = "Too many failed logins; retry after the Retry-After seconds",
                 content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     })
     public AuthenticationResponse login(

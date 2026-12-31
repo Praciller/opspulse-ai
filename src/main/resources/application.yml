@@ -52,6 +52,11 @@ opspulse:
       refresh-token-ttl-seconds: ${JWT_REFRESH_TOKEN_TTL_SECONDS:604800}
     bcrypt-strength: ${BCRYPT_STRENGTH:12}
     registration-mode: ${REGISTRATION_MODE:ADMIN_ONLY}
+    login-rate-limit:
+      window: ${LOGIN_RATE_LIMIT_WINDOW:15m}
+      max-failures-per-account-and-ip: ${LOGIN_RATE_LIMIT_PER_ACCOUNT_AND_IP:5}
+      max-failures-per-account: ${LOGIN_RATE_LIMIT_PER_ACCOUNT:20}
+      max-failures-per-ip: ${LOGIN_RATE_LIMIT_PER_IP:30}
     refresh-token-retention-days: ${REFRESH_TOKEN_RETENTION_DAYS:7}
     refresh-token-cleanup-cron: ${REFRESH_TOKEN_CLEANUP_CRON:0 0 3 * * *}
 

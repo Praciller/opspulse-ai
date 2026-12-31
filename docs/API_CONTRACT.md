@@ -554,7 +554,9 @@ and purchase-order rows use `poNumber,supplierId,expectedDeliveryDate,productId,
 
 ## 9. Rate Limiting & Timeout (informational)
 
-- No server-side rate limiting on hosted demo (Render free tier handles single-instance).
+- `POST /api/auth/login` is limited by failed attempts per window: account + IP, account, and IP. The defaults are 5, 20 and 30 per 15 minutes. Blocked attempts return `429` with `RATE_LIMITED` and `Retry-After`, with the same body whether or not the account exists, and are counted by the `opspulse.login.rate_limited` metric instead of an audit row.
+- A login block always ends with its window. Addresses that already signed in to an account skip its account-wide limit, so an attacker cannot use it to keep the owner out.
+- Counters are kept in the memory of the single backend instance and reset on restart. Other endpoints have no server-side rate limit.
 - Client-side timeout guidance: 30s for AI brief endpoint; 10s default for others.
 - Server-side AI timeout: 15s + 1 retry (per [ADR-003](ADR/ADR-003-use-byok-ai-provider.md), [ADR-007](ADR/ADR-007-ai-framework-selection-spring-ai-vs-langchain4j.md)).
 

@@ -226,6 +226,8 @@ Runtime configuration:
 | `JWT_REFRESH_TOKEN_TTL_SECONDS` | `604800` | Refresh-token lifetime. |
 | `REGISTRATION_MODE` | `ADMIN_ONLY` | Set `PUBLIC_VIEWER` only when public viewer registration is intentional. |
 | `BCRYPT_STRENGTH` | `12` | BCrypt work factor. Tests override this for speed. |
+| `LOGIN_RATE_LIMIT_WINDOW` | `15m` | How long failed logins count, and the longest a login block lasts. |
+| `LOGIN_RATE_LIMIT_PER_ACCOUNT_AND_IP`, `LOGIN_RATE_LIMIT_PER_ACCOUNT`, `LOGIN_RATE_LIMIT_PER_IP` | `5`, `20`, `30` | Failed logins allowed per window before `429`. |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` locally | Comma-separated trusted frontend origins. |
 | `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | Local defaults are in `application-local.yml` | Host-run local PostgreSQL connection. Docker Compose derives these from `POSTGRES_*`. |
 | `ALLOW_NEGATIVE_STOCK` | `false` | Allows an inventory movement to produce a negative balance. Keep disabled unless the business explicitly approves backorders. |
