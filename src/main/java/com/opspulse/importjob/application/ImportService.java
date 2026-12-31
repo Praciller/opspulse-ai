@@ -65,11 +65,15 @@ public class ImportService implements ImportUseCase {
             throw new ApiException(ErrorCode.IMPORT_FILE_TOO_LARGE, HttpStatus.PAYLOAD_TOO_LARGE,
                     "CSV file exceeds the 10 MiB limit");
         }
+        String hash = sha256(content);
         ImportJob replay = jobs.findByIdempotencyKey(key).orElse(null);
         if (replay != null) {
+            if (replay.importType() != command.type() || !replay.fileHash().equals(hash)) {
+                throw new ApiException(ErrorCode.IMPORT_IDEMPOTENCY_KEY_REUSED, HttpStatus.CONFLICT,
+                        "Idempotency-Key was already used for a different import");
+            }
             return replay;
         }
-        String hash = sha256(content);
         if (jobs.findByContent(command.type(), hash).isPresent()) {
             throw new ApiException(ErrorCode.IMPORT_DUPLICATE_CONTENT, HttpStatus.CONFLICT,
                     "An import with the same content and type already exists");

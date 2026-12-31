@@ -310,7 +310,9 @@ message drafts (or empty values when no brief exists).
 `POST /api/imports` requires `file`, `type` (`products|suppliers|orders|inventory|po`),
 and an `Idempotency-Key` (1–128 characters). Files are UTF-8 CSV, limited to
 10 MiB and 10,000 rows. A new job returns `202 Accepted` with `PENDING`; a
-replay of the same key returns the existing job with `200 OK`. Duplicate
+replay of the same key, type and file returns the existing job with `200 OK`.
+Reusing a key with a different type or file returns `409` with
+`IMPORT_IDEMPOTENCY_KEY_REUSED`. Duplicate
 content for the same type is rejected with `IMPORT_DUPLICATE_CONTENT`.
 Processing transitions `PENDING → PROCESSING → COMPLETED|FAILED`. Completed
 jobs may contain row errors. Errors expose only bounded `rowNumber`, `rawRow`,
@@ -500,7 +502,7 @@ Form fields: `file` (CSV), `type` (products|suppliers|orders|inventory|po)
   "fileHash": "sha256:..."
 }
 ```
-Repeat with same `Idempotency-Key` → `200 OK` with existing job (idempotent).
+Repeat with same `Idempotency-Key`, type and file → `200 OK` with existing job (idempotent). A different type or file → `409 Conflict`.
 
 CSV row conventions are one entity/item per row. Product rows use `sku,name,category,unit,safetyStock,reorderPoint,cost,sellingPrice`;
 supplier rows use `name,email,phone,address,averageLeadTimeDays,expectedSlaDays`;
@@ -548,7 +550,7 @@ and purchase-order rows use `poNumber,supplierId,expectedDeliveryDate,productId,
 
 - Header: `Idempotency-Key: <uuid|opaque-string>` (max 128 chars).
 - Required only on `POST /api/imports` for MVP.
-- The server stores the key in `import_jobs.idempotency_key` and replays the existing job response on retry.
+- The server stores the key in `import_jobs.idempotency_key` and replays the existing job response on retry with the same type and file; anything else under that key is a `409`.
 - Duplicate file content is rejected by `(organizationId, importType, fileHash)`, independently of request replay.
 - Import idempotency records follow the import-job retention policy.
 
