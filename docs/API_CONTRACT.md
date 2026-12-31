@@ -105,7 +105,8 @@ explicitly select `PUBLIC_VIEWER`. Public registration always creates a
 | `/api/ai/recommendations` generate | RW | RW | – | R |
 | `/api/ai/recommendations/*/approve`, `/reject` | RW | RW | – | – |
 | `/api/reports/*` | R | R | R | R |
-| `/api/imports` start | RW | RW | RW | – |
+| `/api/imports` start, all types | RW | – | RW | – |
+| `/api/imports` list/read | R | R | R | – |
 | `/api/audit-logs` | R | R | – | – |
 | `/api/dashboard` | R | R | R | R |
 | `/actuator/health` | public | public | public | public |
@@ -305,7 +306,7 @@ message drafts (or empty values when no brief exists).
 | GET | `/` | ADMIN, MANAGER, OPERATOR |
 | GET | `/{id}` | ADMIN, MANAGER, OPERATOR |
 | GET | `/{id}/errors` | ADMIN, MANAGER, OPERATOR |
-| POST | `/` (multipart) | ADMIN, MANAGER, OPERATOR |
+| POST | `/` (multipart) | ADMIN, OPERATOR |
 
 `POST /api/imports` requires `file`, `type` (`products|suppliers|orders|inventory|po`),
 and an `Idempotency-Key` (1–128 characters). Files are UTF-8 CSV, limited to

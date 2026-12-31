@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext } from '../auth/context'
+import { ImportsPage } from './DeferredPages'
 import { ProductsPage } from './ProductsPage'
 import { PurchaseOrdersPage } from './PurchaseOrdersPage'
 import { RisksPage } from './RisksPage'
@@ -8,7 +9,7 @@ import { RisksPage } from './RisksPage'
 const { apiMock } = vi.hoisted(() => ({ apiMock: {
   products: vi.fn(), createProduct: vi.fn(), deactivateProduct: vi.fn(),
   risks: vi.fn(), scanRisks: vi.fn(), riskAction: vi.fn(),
-  purchaseOrders: vi.fn(), suppliers: vi.fn(),
+  purchaseOrders: vi.fn(), suppliers: vi.fn(), imports: vi.fn(),
   createPurchaseOrder: vi.fn(), updatePurchaseOrderStatus: vi.fn(), receivePurchaseOrder: vi.fn(),
 } }))
 vi.mock('../api/api', () => ({ api: apiMock }))
@@ -49,5 +50,15 @@ describe('role-aware operational controls', () => {
     viewer.unmount()
     renderWithRoles(['MANAGER'], <PurchaseOrdersPage />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send PO' })).toBeInTheDocument())
+  })
+
+  it('offers CSV upload to operators while managers only see import history', async () => {
+    apiMock.imports.mockResolvedValue({ items: [], page: 0, size: 10, total: 0, totalPages: 0 })
+    const manager = renderWithRoles(['MANAGER'], <ImportsPage />)
+    await waitFor(() => expect(screen.getByText('No imports yet.')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Start import' })).not.toBeInTheDocument()
+    manager.unmount()
+    renderWithRoles(['OPERATOR'], <ImportsPage />)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start import' })).toBeInTheDocument())
   })
 })
