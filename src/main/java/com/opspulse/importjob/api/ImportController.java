@@ -44,6 +44,8 @@ public class ImportController {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    // Every import type creates records, so this must match the roles that may create them directly.
+    @PreAuthorize("hasAnyRole('ADMIN', 'OPERATOR')")
     @Operation(summary = "Start a CSV import")
     public ResponseEntity<ImportJobResponse> start(
             @RequestPart("file") MultipartFile file,

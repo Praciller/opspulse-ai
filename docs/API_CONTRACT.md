@@ -105,7 +105,8 @@ explicitly select `PUBLIC_VIEWER`. Public registration always creates a
 | `/api/ai/recommendations` generate | RW | RW | – | R |
 | `/api/ai/recommendations/*/approve`, `/reject` | RW | RW | – | – |
 | `/api/reports/*` | R | R | R | R |
-| `/api/imports` start | RW | RW | RW | – |
+| `/api/imports` start, all types | RW | – | RW | – |
+| `/api/imports` list/read | R | R | R | – |
 | `/api/audit-logs` | R | R | – | – |
 | `/api/dashboard` | R | R | R | R |
 | `/actuator/health` | public | public | public | public |
@@ -305,12 +306,14 @@ message drafts (or empty values when no brief exists).
 | GET | `/` | ADMIN, MANAGER, OPERATOR |
 | GET | `/{id}` | ADMIN, MANAGER, OPERATOR |
 | GET | `/{id}/errors` | ADMIN, MANAGER, OPERATOR |
-| POST | `/` (multipart) | ADMIN, MANAGER, OPERATOR |
+| POST | `/` (multipart) | ADMIN, OPERATOR |
 
 `POST /api/imports` requires `file`, `type` (`products|suppliers|orders|inventory|po`),
 and an `Idempotency-Key` (1–128 characters). Files are UTF-8 CSV, limited to
 10 MiB and 10,000 rows. A new job returns `202 Accepted` with `PENDING`; a
-replay of the same key returns the existing job with `200 OK`. Duplicate
+replay of the same key, type and file returns the existing job with `200 OK`.
+Reusing a key with a different type or file returns `409` with
+`IMPORT_IDEMPOTENCY_KEY_REUSED`. Duplicate
 content for the same type is rejected with `IMPORT_DUPLICATE_CONTENT`.
 Processing transitions `PENDING → PROCESSING → COMPLETED|FAILED`. Completed
 jobs may contain row errors. Errors expose only bounded `rowNumber`, `rawRow`,
@@ -500,7 +503,7 @@ Form fields: `file` (CSV), `type` (products|suppliers|orders|inventory|po)
   "fileHash": "sha256:..."
 }
 ```
-Repeat with same `Idempotency-Key` → `200 OK` with existing job (idempotent).
+Repeat with same `Idempotency-Key`, type and file → `200 OK` with existing job (idempotent). A different type or file → `409 Conflict`.
 
 CSV row conventions are one entity/item per row. Product rows use `sku,name,category,unit,safetyStock,reorderPoint,cost,sellingPrice`;
 supplier rows use `name,email,phone,address,averageLeadTimeDays,expectedSlaDays`;
@@ -548,13 +551,16 @@ and purchase-order rows use `poNumber,supplierId,expectedDeliveryDate,productId,
 
 - Header: `Idempotency-Key: <uuid|opaque-string>` (max 128 chars).
 - Required only on `POST /api/imports` for MVP.
-- The server stores the key in `import_jobs.idempotency_key` and replays the existing job response on retry.
+- The server stores the key in `import_jobs.idempotency_key` and replays the existing job response on retry with the same type and file; anything else under that key is a `409`. Concurrent requests with the same key follow the same rules: one creates the job and the others replay it.
 - Duplicate file content is rejected by `(organizationId, importType, fileHash)`, independently of request replay.
 - Import idempotency records follow the import-job retention policy.
 
 ## 9. Rate Limiting & Timeout (informational)
 
-- No server-side rate limiting on hosted demo (Render free tier handles single-instance).
+- `POST /api/auth/login` is limited by failed attempts per window: account + IP, account, and IP. The defaults are 5, 20 and 30 per 15 minutes. Blocked attempts return `429` with `RATE_LIMITED` and `Retry-After`, with the same body whether or not the account exists, and are counted by the `opspulse.login.rate_limited` metric instead of an audit row.
+- A login block always ends with its window. Addresses that already signed in to an account skip its account-wide limit, so an attacker cannot use it to keep the owner out.
+- The client IP comes from `CF-Connecting-IP` in production (`CLIENT_IP_HEADER`), never from `X-Forwarded-For`. If the header is missing, the connection address is used, so those clients share a limit.
+- Counters are kept in the memory of the single backend instance and reset on restart. Other endpoints have no server-side rate limit.
 - Client-side timeout guidance: 30s for AI brief endpoint; 10s default for others.
 - Server-side AI timeout: 15s + 1 retry (per [ADR-003](ADR/ADR-003-use-byok-ai-provider.md), [ADR-007](ADR/ADR-007-ai-framework-selection-spring-ai-vs-langchain4j.md)).
 

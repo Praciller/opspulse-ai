@@ -56,6 +56,46 @@ class ImportApiIntegrationTest extends Phase2ApiIntegrationTestSupport {
     }
 
     @Test
+    void reusedKeyWithADifferentFileIsAConflict() throws Exception {
+        String token = login("operator1@opspulse.demo");
+        String key = "mismatch-" + UUID.randomUUID();
+        startImport(token, key, "products", uniqueProductCsv()).andExpect(status().isAccepted());
+
+        startImport(token, key, "products", uniqueProductCsv())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IMPORT_IDEMPOTENCY_KEY_REUSED"));
+
+        assertThat(jdbcTemplate.queryForObject(
+                "select count(*) from import_jobs where idempotency_key = ?", Integer.class, key)).isEqualTo(1);
+    }
+
+    @Test
+    void reusedKeyWithADifferentTypeIsAConflict() throws Exception {
+        String token = login("operator1@opspulse.demo");
+        String key = "mismatch-" + UUID.randomUUID();
+        String csv = uniqueProductCsv();
+        startImport(token, key, "products", csv).andExpect(status().isAccepted());
+
+        startImport(token, key, "suppliers", csv)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IMPORT_IDEMPOTENCY_KEY_REUSED"));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions startImport(
+            String token, String key, String type, String csv) throws Exception {
+        return mockMvc.perform(multipart("/api/imports")
+                .file(new MockMultipartFile("file", "import.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8)))
+                .param("type", type)
+                .header("Idempotency-Key", key)
+                .header("Authorization", "Bearer " + token));
+    }
+
+    private static String uniqueProductCsv() {
+        return "sku,name,safetyStock,reorderPoint,cost,sellingPrice\nIMPORT-"
+                + UUID.randomUUID().toString().substring(0, 8).toUpperCase() + ",Imported,2,3,1,2\n";
+    }
+
+    @Test
     void browserPreflightAllowsImportIdempotencyHeader() throws Exception {
         // MockMvc defaults to http://localhost. Changing secure alone does not
         // change the request scheme, so set the scheme explicitly for a true preflight.

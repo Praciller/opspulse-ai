@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.beans.factory.annotation.Qualifier;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -65,19 +66,24 @@ public class ImportService implements ImportUseCase {
             throw new ApiException(ErrorCode.IMPORT_FILE_TOO_LARGE, HttpStatus.PAYLOAD_TOO_LARGE,
                     "CSV file exceeds the 10 MiB limit");
         }
-        ImportJob replay = jobs.findByIdempotencyKey(key).orElse(null);
-        if (replay != null) {
-            return replay;
-        }
         String hash = sha256(content);
-        if (jobs.findByContent(command.type(), hash).isPresent()) {
-            throw new ApiException(ErrorCode.IMPORT_DUPLICATE_CONTENT, HttpStatus.CONFLICT,
-                    "An import with the same content and type already exists");
+        ImportJob existing = findExisting(key, command.type(), hash);
+        if (existing != null) {
+            return existing;
         }
         Instant now = clock.instant();
         ImportJob job = new ImportJob(UUID.randomUUID(), key, hash, command.type(), ImportJobStatus.PENDING,
                 null, null, null, null, null, now, command.actorUserId());
-        jobs.save(job);
+        try {
+            jobs.save(job);
+        } catch (DuplicateKeyException exception) {
+            // A concurrent request inserted first, so its job is now visible to the same checks.
+            ImportJob winner = findExisting(key, command.type(), hash);
+            if (winner != null) {
+                return winner;
+            }
+            throw exception;
+        }
         metrics.counter("opspulse.import.started", "type", command.type().wireValue()).increment();
         audit.record(new AuditEvent(UUID.randomUUID(), command.actorUserId(), "import.start", "IMPORT_JOB", job.id(),
                 null, snapshot(job), command.requestId(), command.ipAddress(), now));
@@ -100,6 +106,25 @@ public class ImportService implements ImportUseCase {
     public PagedResponse<ImportRowError> findErrors(UUID id, int page, int size) {
         findById(id);
         return jobs.findErrors(id, page, size);
+    }
+
+    /** Returns the job to replay, or null if this import is new. */
+    private ImportJob findExisting(String key, ImportType type, String hash) {
+        ImportJob sameKey = jobs.findByIdempotencyKey(key).orElse(null);
+        if (sameKey != null) {
+            if (sameKey.importType() != type || !sameKey.fileHash().equals(hash)) {
+                throw new ApiException(ErrorCode.IMPORT_IDEMPOTENCY_KEY_REUSED, HttpStatus.CONFLICT,
+                        "Idempotency-Key was already used for a different import");
+            }
+            return sameKey;
+        }
+        ImportJob sameContent = jobs.findByContent(type, hash).orElse(null);
+        if (sameContent != null && !sameContent.idempotencyKey().equals(key)) {
+            throw new ApiException(ErrorCode.IMPORT_DUPLICATE_CONTENT, HttpStatus.CONFLICT,
+                    "An import with the same content and type already exists");
+        }
+        // The same key can appear here if a concurrent request inserted between the two lookups.
+        return sameContent;
     }
 
     private static ApiException invalid(String message) {
